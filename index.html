@@ -1,0 +1,1855 @@
+<!doctype html>
+<html lang="th" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบเบิกจ่าย JIG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    body {
+      box-sizing: border-box;
+      font-family: 'Noto Sans Thai', sans-serif;
+    }
+    .gradient-bg {
+      background: linear-gradient(135deg, #1e3a5f 0%, #0d1b2a 100%);
+    }
+    .card-glass {
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(10px);
+    }
+    .status-available { background: #10b981; }
+    .status-assigned { background: #f59e0b; }
+    .status-maintenance { background: #ef4444; }
+    .btn-primary {
+      background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
+    }
+    .table-row:hover {
+      background: rgba(59, 130, 246, 0.05);
+    }
+    .sidebar-item:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .sidebar-item.active {
+      background: rgba(59, 130, 246, 0.3);
+      border-left: 3px solid #3b82f6;
+    }
+    .toast {
+      animation: slideIn 0.3s ease-out;
+    }
+    @keyframes slideIn {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .modal-overlay {
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .time-counter {
+      font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 768px) {
+      aside {
+        transform: translateX(-100%);
+        transition: transform 0.3s ease-in-out;
+      }
+      aside.open {
+        transform: translateX(0);
+      }
+    }
+    @media (min-width: 769px) {
+      aside.collapsed {
+        width: 80px !important;
+      }
+      aside.collapsed .sidebar-item span,
+      aside.collapsed #sidebar-user-info > div,
+      aside.collapsed #admin-menu p {
+        display: none;
+      }
+      aside.collapsed #sidebar-user-info {
+        justify-content: center;
+      }
+      aside.collapsed .sidebar-item {
+        justify-content: center;
+        padding-left: 0;
+        padding-right: 0;
+      }
+      aside.collapsed #pending-badge {
+        position: absolute;
+        top: 8px;
+        right: 12px;
+      }
+    }
+    .sidebar-overlay {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease-in-out;
+    }
+    .sidebar-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    @media (max-width: 768px) {
+      .table-responsive {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .table-responsive table {
+        min-width: 800px;
+      }
+    }
+    thead th {
+      position: sticky;
+      top: 0;
+      background: #f9fafb;
+      z-index: 10;
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full overflow-auto">
+  <div id="app" class="h-full"><!-- Login Page -->
+   <div id="login-page" class="h-full gradient-bg flex items-center justify-center p-4">
+    <div class="card-glass rounded-2xl shadow-2xl p-8 w-full max-w-md">
+     <div class="text-center mb-8">
+      <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center">
+       <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path>
+       </svg>
+      </div>
+      <h1 id="app-title" class="text-2xl font-bold text-gray-800">ระบบเบิกจ่าย JIG</h1>
+      <p class="text-gray-500 mt-2">กรุณาเข้าสู่ระบบ</p>
+     </div>
+     <div class="space-y-4">
+      <div><label class="block text-sm font-medium text-gray-700 mb-2">รหัสผู้ใช้</label> <select id="login-user" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"> <option value="">-- เลือกผู้ใช้ --</option> <option value="PP">PP (Admin)</option> <option value="A4">A4</option> <option value="A5">A5</option> <option value="A6">A6</option> <option value="B">B</option> <option value="C">C</option> <option value="E">E</option> <option value="F">F</option> <option value="G">G</option> <option value="H">H</option> <option value="I">I</option> <option value="J">J</option> <option value="K">K</option> <option value="L">L</option> <option value="M">M</option> <option value="N">N</option> <option value="P">P</option> <option value="R">R</option> </select>
+      </div>
+      <div><label class="block text-sm font-medium text-gray-700 mb-2">รหัสผ่าน</label> <input type="password" id="login-password" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" placeholder="กรอกรหัสผ่าน">
+      </div>
+      <div id="login-error" class="hidden text-red-500 text-sm text-center"></div><button onclick="handleLogin()" class="w-full btn-primary text-white py-3 rounded-lg font-medium transition-all hover:shadow-lg"> เข้าสู่ระบบ </button>
+     </div>
+    </div>
+   </div><!-- Main App -->
+   <div id="main-app" class="hidden h-full flex"><!-- Sidebar Overlay (Mobile) -->
+    <div id="sidebar-overlay" class="sidebar-overlay fixed inset-0 bg-black/50 z-40 md:hidden" onclick="toggleSidebar()"></div><!-- Sidebar -->
+    <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-50 w-64 gradient-bg text-white flex flex-col flex-shrink-0 transition-all duration-300">
+     <div class="p-4 border-b border-white/10 flex items-center justify-between">
+      <div class="flex items-center space-x-3" id="sidebar-user-info">
+       <div class="w-10 h-10 rounded-full bg-blue-500 flex items-center justify-center font-bold"><span id="user-avatar">PP</span>
+       </div>
+       <div>
+        <div id="user-name" class="font-medium">
+         PP
+        </div>
+        <div id="user-role" class="text-xs text-blue-300">
+         Admin
+        </div>
+       </div>
+      </div><button onclick="toggleSidebarCollapse()" class="hidden md:block text-white hover:bg-white/10 p-2 rounded-lg transition-all">
+       <svg id="collapse-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"></path>
+       </svg></button> <button onclick="toggleSidebar()" class="md:hidden text-white hover:bg-white/10 p-2 rounded-lg">
+       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+       </svg></button>
+     </div>
+     <nav class="flex-1 p-4 space-y-1 overflow-y-auto"><button onclick="showPage('home')" class="sidebar-item active w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all" data-page="home">
+       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path>
+       </svg><span>หน้าหลัก</span> </button> <button id="summary-menu" onclick="showPage('summary')" class="sidebar-item w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all" data-page="summary">
+       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+       </svg><span>สรุปการจ่าย</span> </button> <button onclick="showPage('pending')" class="sidebar-item w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all" data-page="pending">
+       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+       </svg><span class="flex-1 text-left">รออนุมัติ</span> <span id="pending-badge" class="hidden bg-red-500 text-white text-xs px-2 py-0.5 rounded-full">0</span> </button> <button onclick="showPage('history')" class="sidebar-item w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all" data-page="history">
+       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+       </svg><span>ประวัติ</span> </button> <button onclick="showPage('due')" class="sidebar-item w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all" data-page="due">
+       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+       </svg><span>กำหนดส่งคืน</span> </button>
+      <div id="admin-menu" class="hidden">
+       <div class="mt-4 pt-4 border-t border-white/10">
+        <p class="px-4 text-xs text-blue-300 uppercase tracking-wider mb-2">Admin Menu</p><button onclick="showPage('manage')" class="sidebar-item w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all" data-page="manage">
+         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path> <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+         </svg><span>จัดการ JIG</span> </button>
+       </div>
+      </div>
+     </nav>
+     <div class="p-4 border-t border-white/10"><button onclick="handleLogout()" class="w-full flex items-center justify-center space-x-2 px-4 py-2 bg-red-500/20 hover:bg-red-500/30 rounded-lg transition-all text-red-300">
+       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+       </svg><span>ออกจากระบบ</span> </button>
+     </div>
+    </aside><!-- Main Content -->
+    <main class="flex-1 bg-gray-100 overflow-auto"><!-- Mobile Header -->
+     <div class="md:hidden sticky top-0 z-30 bg-gradient-to-r from-blue-600 to-blue-700 shadow-md px-4 py-3 flex items-center justify-between"><button onclick="toggleSidebar()" class="p-2 hover:bg-white/10 rounded-lg transition-all">
+       <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+       </svg></button>
+      <h1 id="mobile-page-title" class="text-lg font-bold text-white">หน้าหลัก</h1>
+      <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center"><span id="mobile-user-avatar" class="text-white font-bold text-sm">PP</span>
+      </div>
+     </div><!-- Home Page -->
+     <div id="page-home" class="p-4 md:p-6">
+      <div class="mb-6 flex items-center justify-between flex-wrap gap-3">
+       <div>
+        <h2 class="text-2xl font-bold text-gray-800">รายการ JIG ทั้งหมด</h2>
+        <p class="text-gray-500">แสดงสถานะและข้อมูล JIG ปัจจุบัน</p>
+       </div>
+       <div class="flex items-center space-x-3 flex-wrap"><button onclick="exportHomeToExcel()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-all hover:shadow-lg">
+         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+         </svg><span>Export Excel</span> </button>
+        <div class="w-full md:w-96">
+         <div class="relative"><input type="text" id="search-input" placeholder="ค้นหา Tag Control, ลูกค้า, เบอร์งาน..." class="w-full px-4 py-2 pl-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" oninput="handleSearch()">
+          <svg class="w-5 h-5 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+          </svg>
+         </div>
+        </div>
+       </div>
+      </div><!-- Stats -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+       <div class="bg-white rounded-xl p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+         <div>
+          <p class="text-gray-500 text-sm">JIG ทั้งหมด</p>
+          <p id="stat-total" class="text-2xl font-bold text-gray-800">0</p>
+         </div>
+         <div class="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
+          <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path>
+          </svg>
+         </div>
+        </div>
+       </div>
+       <div class="bg-white rounded-xl p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+         <div>
+          <p class="text-gray-500 text-sm">พร้อมใช้งาน</p>
+          <p id="stat-available" class="text-2xl font-bold text-green-600">0</p>
+         </div>
+         <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
+          <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+          </svg>
+         </div>
+        </div>
+       </div>
+       <div class="bg-white rounded-xl p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+         <div>
+          <p class="text-gray-500 text-sm">เบิกออก</p>
+          <p id="stat-assigned" class="text-2xl font-bold text-amber-600">0</p>
+         </div>
+         <div class="w-12 h-12 bg-amber-100 rounded-full flex items-center justify-center">
+          <svg class="w-6 h-6 text-amber-600" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+         </div>
+        </div>
+       </div>
+       <div class="bg-white rounded-xl p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+         <div>
+          <p class="text-gray-500 text-sm">ซ่อมบำรุง</p>
+          <p id="stat-maintenance" class="text-2xl font-bold text-red-600">0</p>
+         </div>
+         <div class="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
+          <svg class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+          </svg>
+         </div>
+        </div>
+       </div>
+      </div><!-- JIG Table -->
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+       <div class="table-responsive overflow-x-auto">
+        <table class="w-full">
+         <thead class="bg-gray-50">
+          <tr>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">สถานะ</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Location</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">จุดเก็บ</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tag Control</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ลูกค้า</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">เบอร์งาน</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Control</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Remark</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ผู้เบิก</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">เวลาเบิก</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">การดำเนินการ</th>
+          </tr>
+         </thead>
+         <tbody id="jig-table-body" class="divide-y divide-gray-200">
+          <tr>
+           <td colspan="11" class="px-4 py-8 text-center text-gray-500">กำลังโหลดข้อมูล...</td>
+          </tr>
+         </tbody>
+        </table>
+       </div>
+      </div>
+     </div><!-- Pending Approval Page -->
+     <div id="page-pending" class="hidden p-4 md:p-6">
+      <div class="mb-6 flex items-center justify-between flex-wrap gap-3">
+       <div>
+        <h2 class="text-2xl font-bold text-gray-800">รออนุมัติคืน JIG</h2>
+        <p class="text-gray-500">รายการขอส่งคืน JIG ที่รออนุมัติจาก Admin</p>
+       </div><button onclick="exportPendingToExcel()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-all hover:shadow-lg">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+        </svg><span>Export Excel</span> </button>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+       <div class="table-responsive overflow-x-auto">
+        <table class="w-full">
+         <thead class="bg-gray-50">
+          <tr>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tag Control</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ลูกค้า</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ผู้ขอคืน</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">วันที่ขอคืน</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">สถานะ</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">การดำเนินการ</th>
+          </tr>
+         </thead>
+         <tbody id="pending-table-body" class="divide-y divide-gray-200">
+          <tr>
+           <td colspan="6" class="px-4 py-8 text-center text-gray-500">กำลังโหลดข้อมูล...</td>
+          </tr>
+         </tbody>
+        </table>
+       </div>
+      </div>
+     </div><!-- Summary Page -->
+     <div id="page-summary" class="hidden p-4 md:p-6">
+      <div class="mb-6 flex items-center justify-between flex-wrap gap-3">
+       <div>
+        <h2 class="text-2xl font-bold text-gray-800">สรุปการจ่าย JIG</h2>
+        <p class="text-gray-500">สรุปรายงานการเบิกจ่าย JIG แยกตามผู้ใช้</p>
+       </div><button onclick="exportSummaryToExcel()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-all hover:shadow-lg">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+        </svg><span>Export Excel</span> </button>
+      </div><!-- Summary Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+       <div id="summary-cards" class="col-span-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"><!-- Will be populated by JS -->
+       </div>
+      </div><!-- Detailed Table -->
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+       <div class="px-4 md:px-6 py-4 border-b">
+        <h3 class="text-base md:text-lg font-semibold text-gray-800">รายละเอียดการเบิก</h3>
+       </div>
+       <div class="table-responsive overflow-x-auto">
+        <table class="w-full">
+         <thead class="bg-gray-50">
+          <tr>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ผู้เบิก</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tag Control</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ลูกค้า</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">เบอร์งาน</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">วันที่เบิก</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">เวลาที่ใช้</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">กำหนดคืน</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">สถานะ</th>
+          </tr>
+         </thead>
+         <tbody id="summary-table-body" class="divide-y divide-gray-200">
+          <tr>
+           <td colspan="8" class="px-4 py-8 text-center text-gray-500">กำลังโหลดข้อมูล...</td>
+          </tr>
+         </tbody>
+        </table>
+       </div>
+      </div>
+     </div><!-- History Page -->
+     <div id="page-history" class="hidden p-4 md:p-6">
+      <div class="mb-6 flex items-center justify-between flex-wrap gap-3">
+       <div>
+        <h2 class="text-2xl font-bold text-gray-800">ประวัติการเบิก-คืน</h2>
+        <p class="text-gray-500">ประวัติการทำรายการ JIG</p>
+       </div><button onclick="exportHistoryToExcel()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-all hover:shadow-lg">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+        </svg><span>Export Excel</span> </button>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+       <div class="table-responsive overflow-x-auto">
+        <table class="w-full">
+         <thead class="bg-gray-50">
+          <tr>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">การกระทำ</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tag Control</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ลูกค้า</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">เบอร์งาน</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ผู้ดำเนินการ</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">วันที่รับ</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">วันที่คืน</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">หมายเหตุ</th>
+          </tr>
+         </thead>
+         <tbody id="history-table-body" class="divide-y divide-gray-200">
+          <tr>
+           <td colspan="8" class="px-4 py-8 text-center text-gray-500">กำลังโหลดข้อมูล...</td>
+          </tr>
+         </tbody>
+        </table>
+       </div>
+      </div>
+     </div><!-- Due Date Page -->
+     <div id="page-due" class="hidden p-4 md:p-6">
+      <div class="mb-6 flex items-center justify-between flex-wrap gap-3">
+       <div>
+        <h2 class="text-2xl font-bold text-gray-800">กำหนดส่งคืน</h2>
+        <p class="text-gray-500">รายการ JIG ที่ต้องส่งคืน</p>
+       </div><button onclick="exportDueToExcel()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-all hover:shadow-lg">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+        </svg><span>Export Excel</span> </button>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+       <div class="table-responsive overflow-x-auto">
+        <table class="w-full">
+         <thead class="bg-gray-50">
+          <tr>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tag Control</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ลูกค้า</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">เบอร์งาน</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">กำหนดคืน</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">สถานะ</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" id="due-action-header">การดำเนินการ</th>
+          </tr>
+         </thead>
+         <tbody id="due-table-body" class="divide-y divide-gray-200">
+          <tr>
+           <td colspan="6" class="px-4 py-8 text-center text-gray-500">กำลังโหลดข้อมูล...</td>
+          </tr>
+         </tbody>
+        </table>
+       </div>
+      </div>
+     </div><!-- Manage JIG Page (Admin Only) -->
+     <div id="page-manage" class="hidden p-4 md:p-6">
+      <div class="mb-6 flex items-center justify-between flex-wrap gap-3">
+       <div>
+        <h2 class="text-2xl font-bold text-gray-800">จัดการ JIG</h2>
+        <p class="text-gray-500">เพิ่ม แก้ไข ลบ และจัดการสถานะ JIG</p>
+       </div>
+       <div class="flex space-x-2 flex-wrap"><button onclick="exportManageToExcel()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-all hover:shadow-lg">
+         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+         </svg><span>Export Excel</span> </button> <button onclick="openBulkModal()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-all hover:shadow-lg">
+         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+         </svg><span>เพิ่มแบบด่วน</span> </button> <button onclick="openAddModal()" class="btn-primary text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-all hover:shadow-lg">
+         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+         </svg><span>เพิ่ม JIG</span> </button>
+       </div>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+       <div class="table-responsive overflow-x-auto">
+        <table class="w-full">
+         <thead class="bg-gray-50">
+          <tr>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">สถานะ</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Location</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">จุดเก็บ</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tag Control</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ลูกค้า</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">เบอร์งาน</th>
+           <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">การดำเนินการ</th>
+          </tr>
+         </thead>
+         <tbody id="manage-table-body" class="divide-y divide-gray-200">
+          <tr>
+           <td colspan="7" class="px-4 py-8 text-center text-gray-500">กำลังโหลดข้อมูล...</td>
+          </tr>
+         </tbody>
+        </table>
+       </div>
+      </div>
+     </div>
+    </main>
+   </div><!-- Add/Edit JIG Modal -->
+   <div id="jig-modal" class="hidden fixed inset-0 z-50">
+    <div class="modal-overlay absolute inset-0 bg-black/50" onclick="closeModal()"></div>
+    <div class="absolute inset-0 flex items-center justify-center p-2 md:p-4">
+     <div class="bg-white rounded-xl md:rounded-2xl shadow-2xl w-full max-w-2xl max-h-[95vh] md:max-h-[90%] overflow-hidden flex flex-col">
+      <div class="flex-shrink-0 bg-white px-4 md:px-6 py-3 md:py-4 border-b flex items-center justify-between">
+       <h3 id="modal-title" class="text-lg md:text-xl font-bold text-gray-800">เพิ่ม JIG</h3><button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 p-1">
+        <svg class="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+        </svg></button>
+      </div>
+      <div class="flex-1 overflow-y-auto">
+       <form id="jig-form" class="p-4 md:p-6 space-y-3 md:space-y-4"><input type="hidden" id="jig-id">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+         <div><label class="block text-sm font-medium text-gray-700 mb-1">Location</label> <input type="text" id="jig-location" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" required>
+         </div>
+         <div><label class="block text-sm font-medium text-gray-700 mb-1">จุดเก็บ</label> <input type="text" id="jig-storage" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" required>
+         </div>
+         <div><label class="block text-sm font-medium text-gray-700 mb-1">Tag Control</label> <input type="text" id="jig-tag" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" required>
+         </div>
+         <div><label class="block text-sm font-medium text-gray-700 mb-1">ลูกค้า</label> <input type="text" id="jig-customer" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" required>
+         </div>
+         <div><label class="block text-sm font-medium text-gray-700 mb-1">เบอร์งาน</label> <input type="text" id="jig-job" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" required>
+         </div>
+         <div><label class="block text-sm font-medium text-gray-700 mb-1">Control</label> <input type="text" id="jig-control" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+         </div>
+        </div>
+        <div><label class="block text-sm font-medium text-gray-700 mb-1">Remark</label> <textarea id="jig-remark" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" rows="2"></textarea>
+        </div>
+        <div class="flex flex-col md:flex-row gap-2 md:gap-3 pt-2 md:pt-4"><button type="submit" class="flex-1 btn-primary text-white py-3 md:py-2 rounded-lg font-medium transition-all hover:shadow-lg text-base"> บันทึก </button> <button type="button" onclick="closeModal()" class="flex-1 bg-gray-200 text-gray-800 py-3 md:py-2 rounded-lg font-medium hover:bg-gray-300 transition-all text-base"> ยกเลิก </button>
+        </div>
+       </form>
+      </div>
+     </div>
+    </div>
+   </div><!-- Bulk Import Modal -->
+   <div id="bulk-modal" class="hidden fixed inset-0 z-50">
+    <div class="modal-overlay absolute inset-0 bg-black/50" onclick="closeBulkModal()"></div>
+    <div class="absolute inset-0 flex items-center justify-center p-2 md:p-4">
+     <div class="bg-white rounded-xl md:rounded-2xl shadow-2xl w-full max-w-4xl max-h-[95vh] md:max-h-[90%] overflow-hidden flex flex-col">
+      <div class="flex-shrink-0 bg-white px-4 md:px-6 py-3 md:py-4 border-b flex items-center justify-between">
+       <h3 class="text-lg md:text-xl font-bold text-gray-800">เพิ่ม JIG แบบด่วน</h3><button onclick="closeBulkModal()" class="text-gray-400 hover:text-gray-600 p-1">
+        <svg class="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+        </svg></button>
+      </div>
+      <div class="flex-1 overflow-y-auto p-4 md:p-6">
+       <div class="mb-4 p-3 md:p-4 bg-blue-50 rounded-lg text-sm">
+        <p class="text-blue-800"><strong>รูปแบบ:</strong> แต่ละบรรทัดต้องมี Location, จุดเก็บ, Tag Control, ลูกค้า, เบอร์งาน, Control, Remark (คั่นด้วยเครื่องหมาย |)</p>
+        <p class="text-blue-800 mt-1"><strong>ตัวอย่าง:</strong> A1|ชั้นที่ 1|TAG001|บริษัท ABC|JOB001|CTRL001|หมายเหตุ</p>
+       </div>
+       <form id="bulk-form" class="space-y-4">
+        <div><label class="block text-sm font-medium text-gray-700 mb-2">ข้อมูล JIG (แต่ละบรรทัดเป็น 1 รายการ)</label> <textarea id="bulk-data" class="w-full px-3 py-2 text-sm md:text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent font-mono" rows="10" placeholder="A1|ชั้นที่ 1|TAG001|บริษัท ABC|JOB001|CTRL001|หมายเหตุ
+A2|ชั้นที่ 1|TAG002|บริษัท XYZ|JOB002|CTRL002|"></textarea>
+        </div>
+        <div class="flex flex-col md:flex-row gap-2 md:gap-3"><button type="submit" class="flex-1 btn-primary text-white py-3 md:py-2 rounded-lg font-medium transition-all hover:shadow-lg text-base"> <span id="bulk-submit-text">นำเข้าข้อมูล</span> <span id="bulk-loading" class="hidden">กำลังนำเข้า...</span> </button> <button type="button" onclick="closeBulkModal()" class="flex-1 bg-gray-200 text-gray-800 py-3 md:py-2 rounded-lg font-medium hover:bg-gray-300 transition-all text-base"> ยกเลิก </button>
+        </div>
+       </form>
+      </div>
+     </div>
+    </div>
+   </div><!-- Assign Modal -->
+   <div id="assign-modal" class="hidden fixed inset-0 z-50">
+    <div class="modal-overlay absolute inset-0 bg-black/50" onclick="closeAssignModal()"></div>
+    <div class="absolute inset-0 flex items-center justify-center p-2 md:p-4">
+     <div class="bg-white rounded-xl md:rounded-2xl shadow-2xl w-full max-w-md">
+      <div class="px-4 md:px-6 py-3 md:py-4 border-b flex items-center justify-between">
+       <h3 class="text-lg md:text-xl font-bold text-gray-800">จ่าย JIG</h3><button onclick="closeAssignModal()" class="text-gray-400 hover:text-gray-600 p-1">
+        <svg class="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+        </svg></button>
+      </div>
+      <form id="assign-form" class="p-4 md:p-6 space-y-3 md:space-y-4"><input type="hidden" id="assign-jig-id">
+       <div><label class="block text-sm font-medium text-gray-700 mb-1">JIG: <span id="assign-jig-name" class="font-bold"></span></label>
+       </div>
+       <div><label class="block text-sm font-medium text-gray-700 mb-1">จ่ายให้</label> <select id="assign-user" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" required> <option value="">-- เลือกผู้รับ --</option> <option value="A4">A4</option> <option value="A5">A5</option> <option value="A6">A6</option> <option value="B">B</option> <option value="C">C</option> <option value="E">E</option> <option value="F">F</option> <option value="G">G</option> <option value="H">H</option> <option value="I">I</option> <option value="J">J</option> <option value="K">K</option> <option value="L">L</option> <option value="M">M</option> <option value="N">N</option> <option value="P">P</option> <option value="R">R</option> </select>
+       </div>
+       <div><label class="block text-sm font-medium text-gray-700 mb-1">กำหนดคืน</label> <input type="datetime-local" id="assign-due" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+       </div>
+       <div class="flex flex-col md:flex-row gap-2 md:gap-3 pt-2 md:pt-4"><button type="submit" class="flex-1 btn-primary text-white py-3 md:py-2 rounded-lg font-medium transition-all hover:shadow-lg text-base"> <span id="assign-submit-text">ยืนยันจ่าย</span> <span id="assign-loading" class="hidden">กำลังจ่าย...</span> </button> <button type="button" onclick="closeAssignModal()" class="flex-1 bg-gray-200 text-gray-800 py-3 md:py-2 rounded-lg font-medium hover:bg-gray-300 transition-all text-base"> ยกเลิก </button>
+       </div>
+      </form>
+     </div>
+    </div>
+   </div><!-- Set Due Date Modal -->
+   <div id="due-modal" class="hidden fixed inset-0 z-50">
+    <div class="modal-overlay absolute inset-0 bg-black/50" onclick="closeDueModal()"></div>
+    <div class="absolute inset-0 flex items-center justify-center p-2 md:p-4">
+     <div class="bg-white rounded-xl md:rounded-2xl shadow-2xl w-full max-w-md">
+      <div class="px-4 md:px-6 py-3 md:py-4 border-b flex items-center justify-between">
+       <h3 class="text-lg md:text-xl font-bold text-gray-800">กำหนดวันคืน</h3><button onclick="closeDueModal()" class="text-gray-400 hover:text-gray-600 p-1">
+        <svg class="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+        </svg></button>
+      </div>
+      <form id="due-form" class="p-4 md:p-6 space-y-3 md:space-y-4"><input type="hidden" id="due-jig-id">
+       <div><label class="block text-sm font-medium text-gray-700 mb-1">JIG: <span id="due-jig-name" class="font-bold"></span></label>
+       </div>
+       <div><label class="block text-sm font-medium text-gray-700 mb-1">กำหนดคืน</label> <input type="datetime-local" id="due-date-input" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" required>
+       </div>
+       <div class="flex flex-col md:flex-row gap-2 md:gap-3 pt-2 md:pt-4"><button type="submit" class="flex-1 btn-primary text-white py-3 md:py-2 rounded-lg font-medium transition-all hover:shadow-lg text-base"> บันทึก </button> <button type="button" onclick="closeDueModal()" class="flex-1 bg-gray-200 text-gray-800 py-3 md:py-2 rounded-lg font-medium hover:bg-gray-300 transition-all text-base"> ยกเลิก </button>
+       </div>
+      </form>
+     </div>
+    </div>
+   </div><!-- Delete Confirmation Modal -->
+   <div id="delete-modal" class="hidden fixed inset-0 z-50">
+    <div class="modal-overlay absolute inset-0 bg-black/50" onclick="closeDeleteModal()"></div>
+    <div class="absolute inset-0 flex items-center justify-center p-2 md:p-4">
+     <div class="bg-white rounded-xl md:rounded-2xl shadow-2xl w-full max-w-md p-4 md:p-6">
+      <div class="text-center">
+       <div class="w-14 h-14 md:w-16 md:h-16 mx-auto mb-3 md:mb-4 rounded-full bg-red-100 flex items-center justify-center">
+        <svg class="w-7 h-7 md:w-8 md:h-8 text-red-600" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+        </svg>
+       </div>
+       <h3 class="text-lg md:text-xl font-bold text-gray-800 mb-2">ยืนยันการลบ</h3>
+       <p class="text-sm md:text-base text-gray-500 mb-4 md:mb-6">คุณต้องการลบ JIG นี้หรือไม่? การกระทำนี้ไม่สามารถยกเลิกได้</p><input type="hidden" id="delete-jig-id">
+       <div class="flex flex-col md:flex-row gap-2 md:gap-3"><button onclick="confirmDelete()" class="flex-1 bg-red-600 text-white py-3 md:py-2 rounded-lg font-medium hover:bg-red-700 transition-all text-base"> ลบ </button> <button onclick="closeDeleteModal()" class="flex-1 bg-gray-200 text-gray-800 py-3 md:py-2 rounded-lg font-medium hover:bg-gray-300 transition-all text-base"> ยกเลิก </button>
+       </div>
+      </div>
+     </div>
+    </div>
+   </div><!-- Toast Container -->
+   <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2"></div>
+  </div>
+  <script>
+    // Firebase Configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyDummy-Key-For-Public-Database",
+      authDomain: "jigpp-e79df.firebaseapp.com",
+      databaseURL: "https://jigpp-e79df-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "jigpp-e79df",
+      storageBucket: "jigpp-e79df.appspot.com",
+      messagingSenderId: "123456789",
+      appId: "1:123456789:web:abcdef"
+    };
+
+    // Initialize Firebase
+    let database;
+    try {
+      if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+      }
+      database = firebase.database();
+      console.log('Firebase initialized successfully');
+    } catch (error) {
+      console.error('Firebase initialization error:', error);
+      showToast('ไม่สามารถเชื่อมต่อ Firebase ได้: ' + error.message, 'error');
+    }
+
+    // User credentials
+    const userCredentials = {
+      'PP': '1234', 'A4': '4827', 'A5': '9153', 'A6': '2604',
+      'B': '7389', 'C': '1046', 'E': '5972', 'F': '8431',
+      'G': '2951', 'H': '6718', 'I': '3560', 'J': '9247',
+      'K': '1803', 'L': '7642', 'M': '5089', 'N': '2916',
+      'P': '8370', 'R': '6451'
+    };
+
+    // App state
+    let currentUser = null;
+    let isAdmin = false;
+    let jigItems = [];
+    let historyItems = [];
+    let timeIntervals = {};
+
+    // Default config
+    const defaultConfig = {
+      app_title: 'ระบบเบิกจ่าย JIG'
+    };
+
+    // Initialize
+    async function init() {
+      if (window.elementSdk) {
+        window.elementSdk.init({
+          defaultConfig,
+          onConfigChange: async (config) => {
+            document.getElementById('app-title').textContent = config.app_title || defaultConfig.app_title;
+          },
+          mapToCapabilities: () => ({
+            recolorables: [],
+            borderables: [],
+            fontEditable: undefined,
+            fontSizeable: undefined
+          }),
+          mapToEditPanelValues: (config) => new Map([
+            ['app_title', config.app_title || defaultConfig.app_title]
+          ])
+        });
+      }
+
+      // Setup Firebase real-time listeners
+      if (database) {
+        database.ref('jigs').on('value', (snapshot) => {
+          const data = snapshot.val();
+          jigItems = data ? Object.keys(data).map(key => ({ id: key, ...data[key] })) : [];
+          console.log('JIG data updated:', jigItems.length, 'items');
+          renderAllPages();
+        }, (error) => {
+          console.error('Firebase jigs listener error:', error);
+        });
+
+        database.ref('history').on('value', (snapshot) => {
+          const data = snapshot.val();
+          historyItems = data ? Object.keys(data).map(key => ({ id: key, ...data[key] })) : [];
+          console.log('History data updated:', historyItems.length, 'items');
+          renderAllPages();
+        }, (error) => {
+          console.error('Firebase history listener error:', error);
+        });
+      }
+
+      // Setup forms
+      document.getElementById('jig-form').addEventListener('submit', handleJigSubmit);
+      document.getElementById('bulk-form').addEventListener('submit', handleBulkSubmit);
+      document.getElementById('assign-form').addEventListener('submit', handleAssignSubmit);
+      document.getElementById('due-form').addEventListener('submit', handleDueSubmit);
+      
+      // Check for saved session
+      const savedUser = sessionStorage.getItem('currentUser');
+      if (savedUser) {
+        currentUser = savedUser;
+        isAdmin = currentUser === 'PP';
+        showMainApp();
+      }
+    }
+
+    // Login
+    function handleLogin() {
+      const user = document.getElementById('login-user').value;
+      const password = document.getElementById('login-password').value;
+      const errorEl = document.getElementById('login-error');
+
+      if (!user) {
+        errorEl.textContent = 'กรุณาเลือกผู้ใช้';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+
+      if (userCredentials[user] !== password) {
+        errorEl.textContent = 'รหัสผ่านไม่ถูกต้อง';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+
+      currentUser = user;
+      isAdmin = user === 'PP';
+      sessionStorage.setItem('currentUser', user);
+      showMainApp();
+      showToast('เข้าสู่ระบบสำเร็จ', 'success');
+    }
+
+    function showMainApp() {
+      document.getElementById('login-page').classList.add('hidden');
+      document.getElementById('main-app').classList.remove('hidden');
+      
+      document.getElementById('user-avatar').textContent = currentUser;
+      document.getElementById('user-name').textContent = currentUser;
+      document.getElementById('user-role').textContent = isAdmin ? 'Admin' : 'User';
+      
+      const mobileAvatar = document.getElementById('mobile-user-avatar');
+      if (mobileAvatar) {
+        mobileAvatar.textContent = currentUser;
+      }
+      
+      if (isAdmin) {
+        document.getElementById('admin-menu').classList.remove('hidden');
+        document.getElementById('summary-menu').classList.remove('hidden');
+      } else {
+        document.getElementById('admin-menu').classList.add('hidden');
+        document.getElementById('summary-menu').classList.add('hidden');
+      }
+      
+      showPage('home');
+    }
+
+    function handleLogout() {
+      currentUser = null;
+      isAdmin = false;
+      sessionStorage.removeItem('currentUser');
+      Object.values(timeIntervals).forEach(clearInterval);
+      timeIntervals = {};
+      
+      document.getElementById('main-app').classList.add('hidden');
+      document.getElementById('login-page').classList.remove('hidden');
+      document.getElementById('login-user').value = '';
+      document.getElementById('login-password').value = '';
+      document.getElementById('login-error').classList.add('hidden');
+    }
+
+    // Navigation
+    function showPage(page) {
+      const pages = ['home', 'pending', 'summary', 'history', 'due', 'manage'];
+      pages.forEach(p => {
+        const el = document.getElementById(`page-${p}`);
+        if (el) el.classList.add('hidden');
+      });
+      
+      const targetPage = document.getElementById(`page-${page}`);
+      if (targetPage) targetPage.classList.remove('hidden');
+      
+      document.querySelectorAll('.sidebar-item').forEach(item => {
+        item.classList.remove('active');
+        if (item.dataset.page === page) {
+          item.classList.add('active');
+        }
+      });
+      
+      const pageTitles = {
+        'home': 'หน้าหลัก',
+        'pending': 'รออนุมัติ',
+        'summary': 'สรุปการจ่าย',
+        'history': 'ประวัติ',
+        'due': 'กำหนดส่งคืน',
+        'manage': 'จัดการ JIG'
+      };
+      const mobileTitleEl = document.getElementById('mobile-page-title');
+      if (mobileTitleEl) {
+        mobileTitleEl.textContent = pageTitles[page] || 'หน้าหลัก';
+      }
+      
+      if (window.innerWidth < 768) {
+        toggleSidebar(false);
+      }
+      
+      renderAllPages();
+    }
+
+    function toggleSidebar(forceClose) {
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('sidebar-overlay');
+      
+      if (forceClose === false) {
+        sidebar.classList.remove('open');
+        overlay.classList.remove('open');
+      } else {
+        sidebar.classList.toggle('open');
+        overlay.classList.toggle('open');
+      }
+    }
+
+    function toggleSidebarCollapse() {
+      const sidebar = document.getElementById('sidebar');
+      const collapseIcon = document.getElementById('collapse-icon');
+      
+      sidebar.classList.toggle('collapsed');
+      
+      if (sidebar.classList.contains('collapsed')) {
+        collapseIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path>';
+      } else {
+        collapseIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"></path>';
+      }
+    }
+
+    // Render functions
+    function renderAllPages() {
+      renderHomePage();
+      renderPendingPage();
+      renderSummaryPage();
+      renderHistoryPage();
+      renderDuePage();
+      if (isAdmin) renderManagePage();
+      updatePendingBadge();
+    }
+
+    let searchQuery = '';
+
+    function handleSearch() {
+      searchQuery = document.getElementById('search-input').value.toLowerCase();
+      renderHomePage();
+    }
+
+    function renderHomePage() {
+      const tbody = document.getElementById('jig-table-body');
+      
+      let displayJigs = jigItems;
+      if (!isAdmin) {
+        displayJigs = jigItems.filter(j => j.assigned_to === currentUser);
+      }
+      
+      if (searchQuery) {
+        displayJigs = displayJigs.filter(j => 
+          (j.tag_control && j.tag_control.toLowerCase().includes(searchQuery)) ||
+          (j.customer && j.customer.toLowerCase().includes(searchQuery)) ||
+          (j.job_number && j.job_number.toLowerCase().includes(searchQuery)) ||
+          (j.location && j.location.toLowerCase().includes(searchQuery)) ||
+          (j.storage_point && j.storage_point.toLowerCase().includes(searchQuery))
+        );
+      }
+      
+      if (isAdmin) {
+        document.getElementById('stat-total').textContent = jigItems.length;
+        document.getElementById('stat-available').textContent = jigItems.filter(j => j.status === 'available').length;
+        document.getElementById('stat-assigned').textContent = jigItems.filter(j => j.status === 'assigned').length;
+        document.getElementById('stat-maintenance').textContent = jigItems.filter(j => j.status === 'maintenance').length;
+      } else {
+        const userJigs = jigItems.filter(j => j.assigned_to === currentUser);
+        document.getElementById('stat-total').textContent = userJigs.length;
+        document.getElementById('stat-available').textContent = 0;
+        document.getElementById('stat-assigned').textContent = userJigs.filter(j => j.status === 'assigned').length;
+        document.getElementById('stat-maintenance').textContent = 0;
+      }
+      
+      if (displayJigs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="11" class="px-4 py-8 text-center text-gray-500">ยังไม่มีข้อมูล JIG</td></tr>';
+        return;
+      }
+      
+      tbody.innerHTML = displayJigs.map(jig => {
+        const statusClass = jig.status === 'available' ? 'status-available' : 
+                           jig.status === 'assigned' ? 'status-assigned' : 'status-maintenance';
+        const statusText = jig.status === 'available' ? 'พร้อมใช้งาน' : 
+                          jig.status === 'assigned' ? 'เบิกออก' : 'ซ่อมบำรุง';
+        
+        return `
+          <tr class="table-row">
+            <td class="px-4 py-3">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium text-white ${statusClass}">
+                ${statusText}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.location || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.storage_point || '-'}</td>
+            <td class="px-4 py-3 text-sm font-medium text-gray-900">${jig.tag_control || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.customer || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.job_number || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.control || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-500">${jig.remark || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.assigned_to || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-500">
+              ${jig.assigned_date ? `<span class="time-counter" data-start="${jig.assigned_date}">${formatElapsedTime(jig.assigned_date)}</span>` : '-'}
+            </td>
+            <td class="px-4 py-3">
+              ${isAdmin ? `
+                ${jig.status === 'available' ? `
+                  <button onclick="openAssignModal('${jig.id}')" class="text-amber-600 hover:text-amber-800 text-sm font-medium">จ่าย</button>
+                ` : jig.status === 'assigned' ? `
+                  <button onclick="returnJig('${jig.id}')" class="text-green-600 hover:text-green-800 text-sm font-medium">รับคืน</button>
+                ` : '-'}
+              ` : (jig.assigned_to === currentUser ? `
+                ${jig.pending_approval === 'true' ? `
+                  <span class="text-amber-600 text-sm font-medium">รออนุมัติ...</span>
+                ` : `
+                  <button onclick="requestReturn('${jig.id}')" class="text-green-600 hover:text-green-800 text-sm font-medium">ขอส่งคืน</button>
+                `}
+              ` : '-')}
+            </td>
+          </tr>
+        `;
+      }).join('');
+      
+      startTimeCounters();
+    }
+
+    function renderPendingPage() {
+      const tbody = document.getElementById('pending-table-body');
+      const pendingJigs = jigItems.filter(j => j.pending_approval === 'true');
+      
+      if (pendingJigs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">ไม่มีรายการรออนุมัติ</td></tr>';
+        return;
+      }
+      
+      tbody.innerHTML = pendingJigs.map(jig => `
+        <tr class="table-row">
+          <td class="px-4 py-3 text-sm font-medium text-gray-900">${jig.tag_control || '-'}</td>
+          <td class="px-4 py-3 text-sm text-gray-900">${jig.customer || '-'}</td>
+          <td class="px-4 py-3 text-sm text-gray-900">${jig.return_requested_by || '-'}</td>
+          <td class="px-4 py-3 text-sm text-gray-500">${formatDateTime(jig.return_requested_date)}</td>
+          <td class="px-4 py-3">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium text-amber-600 bg-amber-100">
+              รออนุมัติ
+            </span>
+          </td>
+          <td class="px-4 py-3">
+            ${isAdmin ? `
+              <button onclick="approveReturn('${jig.id}')" class="text-green-600 hover:text-green-800 text-sm font-medium mr-2">อนุมัติ</button>
+              <button onclick="rejectReturn('${jig.id}')" class="text-red-600 hover:text-red-800 text-sm font-medium">ปฏิเสธ</button>
+            ` : (jig.return_requested_by === currentUser ? `
+              <button onclick="cancelReturn('${jig.id}')" class="text-gray-600 hover:text-gray-800 text-sm font-medium">ยกเลิก</button>
+            ` : '-')}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function updatePendingBadge() {
+      const pendingCount = jigItems.filter(j => j.pending_approval === 'true').length;
+      const badge = document.getElementById('pending-badge');
+      
+      if (pendingCount > 0) {
+        badge.textContent = pendingCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function renderSummaryPage() {
+      const userSummary = {};
+      jigItems.filter(j => j.status === 'assigned').forEach(jig => {
+        if (!userSummary[jig.assigned_to]) {
+          userSummary[jig.assigned_to] = { count: 0, overdue: 0 };
+        }
+        userSummary[jig.assigned_to].count++;
+        if (jig.due_date && new Date(jig.due_date) < new Date()) {
+          userSummary[jig.assigned_to].overdue++;
+        }
+      });
+
+      const cardsContainer = document.getElementById('summary-cards');
+      if (Object.keys(userSummary).length === 0) {
+        cardsContainer.innerHTML = '<div class="col-span-full text-center text-gray-500 py-8">ยังไม่มีการเบิก JIG</div>';
+      } else {
+        cardsContainer.innerHTML = Object.entries(userSummary).map(([user, data]) => `
+          <div class="bg-white rounded-xl p-4 shadow-sm border-l-4 ${data.overdue > 0 ? 'border-red-500' : 'border-blue-500'}">
+            <div class="flex items-center justify-between mb-2">
+              <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center font-bold text-blue-600">
+                ${user}
+              </div>
+              ${data.overdue > 0 ? '<span class="text-xs bg-red-100 text-red-600 px-2 py-1 rounded-full">เกินกำหนด</span>' : ''}
+            </div>
+            <p class="text-2xl font-bold text-gray-800">${data.count}</p>
+            <p class="text-sm text-gray-500">รายการที่เบิก</p>
+            ${data.overdue > 0 ? `<p class="text-xs text-red-600 mt-1">${data.overdue} รายการเกินกำหนด</p>` : ''}
+          </div>
+        `).join('');
+      }
+
+      const tbody = document.getElementById('summary-table-body');
+      const assignedJigs = jigItems.filter(j => j.status === 'assigned');
+      
+      if (assignedJigs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-gray-500">ไม่มีข้อมูลการเบิก</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = assignedJigs.map(jig => {
+        const isDue = jig.due_date && new Date(jig.due_date) < new Date();
+        const statusClass = isDue ? 'text-red-600 bg-red-100' : 'text-green-600 bg-green-100';
+        const statusText = isDue ? 'เกินกำหนด' : 'ปกติ';
+
+        return `
+          <tr class="table-row">
+            <td class="px-4 py-3 text-sm font-medium text-gray-900">${jig.assigned_to || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.tag_control || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.customer || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.job_number || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-500">${formatDateTime(jig.assigned_date)}</td>
+            <td class="px-4 py-3 text-sm text-gray-500">${formatElapsedTime(jig.assigned_date)}</td>
+            <td class="px-4 py-3 text-sm text-gray-500">${jig.due_date ? formatDateTime(jig.due_date) : 'ไม่ระบุ'}</td>
+            <td class="px-4 py-3">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusClass}">
+                ${statusText}
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderHistoryPage() {
+      const tbody = document.getElementById('history-table-body');
+      
+      let displayHistory = historyItems;
+      if (!isAdmin) {
+        displayHistory = historyItems.filter(h => h.history_user === currentUser);
+      }
+      
+      displayHistory.sort((a, b) => new Date(b.history_date) - new Date(a.history_date));
+      
+      if (displayHistory.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-gray-500">ยังไม่มีประวัติ</td></tr>';
+        return;
+      }
+      
+      tbody.innerHTML = displayHistory.map(h => {
+        const actionClass = h.history_action === 'receive' ? 'text-green-600 bg-green-100' : 
+                           h.history_action === 'return' ? 'text-blue-600 bg-blue-100' : 'text-gray-600 bg-gray-100';
+        const actionText = h.history_action === 'receive' ? 'ระบบ JIG' : 
+                          h.history_action === 'return' ? 'คืน JIG' : h.history_action;
+        
+        const assignedDate = h.history_assigned_date ? formatDateTime(h.history_assigned_date) : '-';
+        const returnDate = h.history_return_date ? formatDateTime(h.history_return_date) : '-';
+        
+        const relatedJig = jigItems.find(j => j.id === h.history_jig_id);
+        const customer = h.history_customer || (relatedJig ? relatedJig.customer : '-');
+        const jobNumber = h.history_job_number || (relatedJig ? relatedJig.job_number : '-');
+        
+        return `
+          <tr class="table-row">
+            <td class="px-4 py-3">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${actionClass}">
+                ${actionText}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-sm font-medium text-gray-900">${h.tag_control || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${customer}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jobNumber}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${h.history_user || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-500">${assignedDate}</td>
+            <td class="px-4 py-3 text-sm text-gray-500">${returnDate}</td>
+            <td class="px-4 py-3 text-sm text-gray-500">${h.remark || '-'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderDuePage() {
+      const tbody = document.getElementById('due-table-body');
+      
+      let dueJigs = jigItems.filter(j => j.status === 'assigned');
+      if (!isAdmin) {
+        dueJigs = dueJigs.filter(j => j.assigned_to === currentUser);
+      }
+      
+      dueJigs.sort((a, b) => {
+        if (!a.due_date) return 1;
+        if (!b.due_date) return -1;
+        return new Date(a.due_date) - new Date(b.due_date);
+      });
+      
+      if (dueJigs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">ไม่มีรายการที่ต้องคืน</td></tr>';
+        return;
+      }
+      
+      tbody.innerHTML = dueJigs.map(jig => {
+        const isDue = jig.due_date && new Date(jig.due_date) < new Date();
+        const dueClass = isDue ? 'text-red-600 bg-red-100' : 'text-amber-600 bg-amber-100';
+        const dueText = isDue ? 'เกินกำหนด' : 'ต้องคืน';
+        
+        return `
+          <tr class="table-row">
+            <td class="px-4 py-3 text-sm font-medium text-gray-900">${jig.tag_control || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.customer || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.job_number || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.due_date ? formatDateTime(jig.due_date) : 'ไม่ระบุ'}</td>
+            <td class="px-4 py-3">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${dueClass}">
+                ${dueText}
+              </span>
+            </td>
+            <td class="px-4 py-3">
+              ${isAdmin ? `
+                <button onclick="openDueModal('${jig.id}')" class="text-blue-600 hover:text-blue-800 text-sm mr-2">กำหนดคืน</button>
+                <button onclick="returnJig('${jig.id}')" class="text-green-600 hover:text-green-800 text-sm">รับคืน</button>
+              ` : (jig.assigned_to === currentUser ? `
+                ${jig.pending_approval === 'true' ? `
+                  <span class="text-amber-600 text-sm font-medium">รออนุมัติ...</span>
+                ` : `
+                  <button onclick="requestReturn('${jig.id}')" class="text-green-600 hover:text-green-800 text-sm">ขอส่งคืน</button>
+                `}
+              ` : '-')}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderManagePage() {
+      if (!isAdmin) return;
+      
+      const tbody = document.getElementById('manage-table-body');
+      
+      if (jigItems.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">ยังไม่มีข้อมูล JIG</td></tr>';
+        return;
+      }
+      
+      tbody.innerHTML = jigItems.map(jig => {
+        const statusClass = jig.status === 'available' ? 'status-available' : 
+                           jig.status === 'assigned' ? 'status-assigned' : 'status-maintenance';
+        const statusText = jig.status === 'available' ? 'พร้อมใช้งาน' : 
+                          jig.status === 'assigned' ? 'เบิกออก' : 'ซ่อมบำรุง';
+        
+        return `
+          <tr class="table-row">
+            <td class="px-4 py-3">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium text-white ${statusClass}">
+                ${statusText}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.location || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.storage_point || '-'}</td>
+            <td class="px-4 py-3 text-sm font-medium text-gray-900">${jig.tag_control || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.customer || '-'}</td>
+            <td class="px-4 py-3 text-sm text-gray-900">${jig.job_number || '-'}</td>
+            <td class="px-4 py-3">
+              <div class="flex items-center space-x-2">
+                <button onclick="openEditModal('${jig.id}')" class="p-1.5 text-blue-600 hover:bg-blue-100 rounded" title="แก้ไข">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                  </svg>
+                </button>
+                ${jig.status === 'available' ? `
+                  <button onclick="openAssignModal('${jig.id}')" class="p-1.5 text-amber-600 hover:bg-amber-100 rounded" title="จ่าย">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                    </svg>
+                  </button>
+                ` : jig.status === 'assigned' ? `
+                  <button onclick="returnJig('${jig.id}')" class="p-1.5 text-green-600 hover:bg-green-100 rounded" title="รับคืน">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
+                    </svg>
+                  </button>
+                ` : ''}
+                <button onclick="toggleStatus('${jig.id}')" class="p-1.5 text-purple-600 hover:bg-purple-100 rounded" title="เปลี่ยนสถานะ">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                  </svg>
+                </button>
+                <button onclick="openDeleteModal('${jig.id}')" class="p-1.5 text-red-600 hover:bg-red-100 rounded" title="ลบ">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                  </svg>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Modal functions
+    function openAddModal() {
+      document.getElementById('modal-title').textContent = 'เพิ่ม JIG';
+      document.getElementById('jig-id').value = '';
+      document.getElementById('jig-form').reset();
+      document.getElementById('jig-modal').classList.remove('hidden');
+    }
+
+    function openEditModal(id) {
+      const jig = jigItems.find(j => j.id === id);
+      if (!jig) return;
+      
+      document.getElementById('modal-title').textContent = 'แก้ไข JIG';
+      document.getElementById('jig-id').value = id;
+      document.getElementById('jig-location').value = jig.location || '';
+      document.getElementById('jig-storage').value = jig.storage_point || '';
+      document.getElementById('jig-tag').value = jig.tag_control || '';
+      document.getElementById('jig-customer').value = jig.customer || '';
+      document.getElementById('jig-job').value = jig.job_number || '';
+      document.getElementById('jig-control').value = jig.control || '';
+      document.getElementById('jig-remark').value = jig.remark || '';
+      document.getElementById('jig-modal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('jig-modal').classList.add('hidden');
+    }
+
+    function openBulkModal() {
+      document.getElementById('bulk-data').value = '';
+      document.getElementById('bulk-modal').classList.remove('hidden');
+    }
+
+    function closeBulkModal() {
+      document.getElementById('bulk-modal').classList.add('hidden');
+    }
+
+    function openAssignModal(id) {
+      const jig = jigItems.find(j => j.id === id);
+      if (!jig) return;
+      
+      document.getElementById('assign-jig-id').value = id;
+      document.getElementById('assign-jig-name').textContent = jig.tag_control;
+      document.getElementById('assign-form').reset();
+      document.getElementById('assign-modal').classList.remove('hidden');
+    }
+
+    function closeAssignModal() {
+      document.getElementById('assign-modal').classList.add('hidden');
+    }
+
+    function openDueModal(id) {
+      const jig = jigItems.find(j => j.id === id);
+      if (!jig) return;
+      
+      document.getElementById('due-jig-id').value = id;
+      document.getElementById('due-jig-name').textContent = jig.tag_control;
+      if (jig.due_date) {
+        document.getElementById('due-date-input').value = jig.due_date.slice(0, 16);
+      }
+      document.getElementById('due-modal').classList.remove('hidden');
+    }
+
+    function closeDueModal() {
+      document.getElementById('due-modal').classList.add('hidden');
+    }
+
+    function openDeleteModal(id) {
+      document.getElementById('delete-jig-id').value = id;
+      document.getElementById('delete-modal').classList.remove('hidden');
+    }
+
+    function closeDeleteModal() {
+      document.getElementById('delete-modal').classList.add('hidden');
+    }
+
+    // Form handlers
+    async function handleJigSubmit(e) {
+      e.preventDefault();
+      
+      const id = document.getElementById('jig-id').value;
+      const data = {
+        location: document.getElementById('jig-location').value,
+        storage_point: document.getElementById('jig-storage').value,
+        tag_control: document.getElementById('jig-tag').value,
+        customer: document.getElementById('jig-customer').value,
+        job_number: document.getElementById('jig-job').value,
+        control: document.getElementById('jig-control').value,
+        remark: document.getElementById('jig-remark').value,
+        status: 'available',
+        assigned_to: '',
+        assigned_date: '',
+        due_date: '',
+        pending_approval: 'false',
+        return_requested_by: '',
+        return_requested_date: '',
+        created_at: new Date().toISOString()
+      };
+      
+      try {
+        if (id) {
+          const existing = jigItems.find(j => j.id === id);
+          if (existing) {
+            await database.ref('jigs/' + id).update({
+              ...data,
+              status: existing.status,
+              assigned_to: existing.assigned_to,
+              assigned_date: existing.assigned_date,
+              due_date: existing.due_date
+            });
+            showToast('แก้ไข JIG สำเร็จ', 'success');
+          }
+        } else {
+          await database.ref('jigs').push(data);
+          showToast('เพิ่ม JIG สำเร็จ', 'success');
+        }
+      } catch (error) {
+        showToast('เกิดข้อผิดพลาด: ' + error.message, 'error');
+      }
+      
+      closeModal();
+    }
+
+    async function handleBulkSubmit(e) {
+      e.preventDefault();
+      
+      const bulkData = document.getElementById('bulk-data').value.trim();
+      if (!bulkData) {
+        showToast('กรุณากรอกข้อมูล', 'error');
+        return;
+      }
+
+      const lines = bulkData.split('\n').filter(line => line.trim());
+      const submitBtn = document.getElementById('bulk-submit-text');
+      const loadingBtn = document.getElementById('bulk-loading');
+      
+      submitBtn.classList.add('hidden');
+      loadingBtn.classList.remove('hidden');
+
+      let successCount = 0;
+      let errorCount = 0;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const parts = line.split('|').map(p => p.trim());
+        
+        if (parts.length < 5) {
+          errorCount++;
+          continue;
+        }
+
+        const data = {
+          location: parts[0] || '',
+          storage_point: parts[1] || '',
+          tag_control: parts[2] || '',
+          customer: parts[3] || '',
+          job_number: parts[4] || '',
+          control: parts[5] || '',
+          remark: parts[6] || '',
+          status: 'available',
+          assigned_to: '',
+          assigned_date: '',
+          due_date: '',
+          pending_approval: 'false',
+          return_requested_by: '',
+          return_requested_date: '',
+          created_at: new Date().toISOString()
+        };
+
+        try {
+          await database.ref('jigs').push(data);
+          successCount++;
+        } catch (err) {
+          errorCount++;
+          console.error('Error creating JIG:', err);
+        }
+      }
+
+      submitBtn.classList.remove('hidden');
+      loadingBtn.classList.add('hidden');
+
+      if (errorCount > 0) {
+        showToast(`นำเข้า ${successCount} รายการ (ข้าม ${errorCount} รายการ)`, 'warning');
+      } else {
+        showToast(`นำเข้าข้อมูลสำเร็จ ${successCount} รายการ`, 'success');
+      }
+
+      closeBulkModal();
+    }
+
+    async function handleAssignSubmit(e) {
+      e.preventDefault();
+      
+      const id = document.getElementById('assign-jig-id').value;
+      const assignTo = document.getElementById('assign-user').value;
+      const dueDate = document.getElementById('assign-due').value;
+      
+      const jig = jigItems.find(j => j.id === id);
+      if (!jig) return;
+      
+      const submitBtn = document.getElementById('assign-submit-text');
+      const loadingBtn = document.getElementById('assign-loading');
+      
+      submitBtn.classList.add('hidden');
+      loadingBtn.classList.remove('hidden');
+      
+      const now = new Date().toISOString();
+      
+      try {
+        await database.ref('jigs/' + id).update({
+          status: 'assigned',
+          assigned_to: assignTo,
+          assigned_date: now,
+          due_date: dueDate ? new Date(dueDate).toISOString() : ''
+        });
+        
+        await database.ref('history').push({
+          history_action: 'receive',
+          history_user: assignTo,
+          history_date: now,
+          history_jig_id: id,
+          history_assigned_date: now,
+          history_return_date: '',
+          tag_control: jig.tag_control,
+          history_customer: jig.customer,
+          history_job_number: jig.job_number,
+          remark: `รับจาก PP`
+        });
+        
+        showToast(`จ่าย JIG ให้ ${assignTo} สำเร็จ`, 'success');
+      } catch (error) {
+        showToast('เกิดข้อผิดพลาด: ' + error.message, 'error');
+      }
+      
+      submitBtn.classList.remove('hidden');
+      loadingBtn.classList.add('hidden');
+      
+      closeAssignModal();
+    }
+
+    async function handleDueSubmit(e) {
+      e.preventDefault();
+      
+      const id = document.getElementById('due-jig-id').value;
+      const dueDate = document.getElementById('due-date-input').value;
+      
+      try {
+        await database.ref('jigs/' + id).update({
+          due_date: dueDate ? new Date(dueDate).toISOString() : ''
+        });
+        showToast('กำหนดวันคืนสำเร็จ', 'success');
+      } catch (error) {
+        showToast('เกิดข้อผิดพลาด: ' + error.message, 'error');
+      }
+      
+      closeDueModal();
+    }
+
+    async function requestReturn(id) {
+      const jig = jigItems.find(j => j.id === id);
+      if (!jig) return;
+      
+      const now = new Date().toISOString();
+      
+      try {
+        await database.ref('jigs/' + id).update({
+          pending_approval: 'true',
+          return_requested_by: currentUser,
+          return_requested_date: now
+        });
+        showToast('ส่งคำขอส่งคืนสำเร็จ รอ Admin อนุมัติ', 'success');
+      } catch (error) {
+        showToast('เกิดข้อผิดพลาด: ' + error.message, 'error');
+      }
+    }
+
+    async function approveReturn(id) {
+      const jig = jigItems.find(j => j.id === id);
+      if (!jig) return;
+      
+      const now = new Date().toISOString();
+      const previousAssignee = jig.assigned_to;
+      
+      try {
+        await database.ref('jigs/' + id).update({
+          status: 'available',
+          assigned_to: '',
+          assigned_date: '',
+          due_date: '',
+          pending_approval: 'false',
+          return_requested_by: '',
+          return_requested_date: ''
+        });
+        
+        const receiveHistory = historyItems.find(h => 
+          h.history_jig_id === id && 
+          h.history_action === 'receive' && 
+          h.history_user === previousAssignee
+        );
+        const assignedDate = receiveHistory ? receiveHistory.history_assigned_date : jig.assigned_date;
+        
+        await database.ref('history').push({
+          history_action: 'return',
+          history_user: previousAssignee,
+          history_date: now,
+          history_jig_id: id,
+          history_assigned_date: assignedDate,
+          history_return_date: now,
+          tag_control: jig.tag_control,
+          history_customer: jig.customer,
+          history_job_number: jig.job_number,
+          remark: `รับคืนจาก ${previousAssignee} (อนุมัติโดย ${currentUser})`
+        });
+        
+        showToast(`อนุมัติการคืน JIG จาก ${previousAssignee} สำเร็จ`, 'success');
+      } catch (error) {
+        showToast('เกิดข้อผิดพลาด: ' + error.message, 'error');
+      }
+    }
+
+    async function rejectReturn(id) {
+      try {
+        await database.ref('jigs/' + id).update({
+          pending_approval: 'false',
+          return_requested_by: '',
+          return_requested_date: ''
+        });
+        showToast('ปฏิเสธคำขอส่งคืนแล้ว', 'info');
+      } catch (error) {
+        showToast('เกิดข้อผิดพลาด: ' + error.message, 'error');
+      }
+    }
+
+    async function cancelReturn(id) {
+      try {
+        await database.ref('jigs/' + id).update({
+          pending_approval: 'false',
+          return_requested_by: '',
+          return_requested_date: ''
+        });
+        showToast('ยกเลิกคำขอส่งคืนแล้ว', 'info');
+      } catch (error) {
+        showToast('เกิดข้อผิดพลาด: ' + error.message, 'error');
+      }
+    }
+
+    async function returnJig(id) {
+      const jig = jigItems.find(j => j.id === id);
+      if (!jig) return;
+      
+      const now = new Date().toISOString();
+      const previousAssignee = jig.assigned_to;
+      
+      try {
+        await database.ref('jigs/' + id).update({
+          status: 'available',
+          assigned_to: '',
+          assigned_date: '',
+          due_date: '',
+          pending_approval: 'false',
+          return_requested_by: '',
+          return_requested_date: ''
+        });
+        
+        const receiveHistory = historyItems.find(h => 
+          h.history_jig_id === id && 
+          h.history_action === 'receive' && 
+          h.history_user === previousAssignee
+        );
+        const assignedDate = receiveHistory ? receiveHistory.history_assigned_date : jig.assigned_date;
+        
+        await database.ref('history').push({
+          history_action: 'return',
+          history_user: previousAssignee || currentUser,
+          history_date: now,
+          history_jig_id: id,
+          history_assigned_date: assignedDate,
+          history_return_date: now,
+          tag_control: jig.tag_control,
+          history_customer: jig.customer,
+          history_job_number: jig.job_number,
+          remark: isAdmin ? `รับคืนจาก ${previousAssignee}` : 'ส่งคืน PP'
+        });
+        
+        showToast('รับคืน JIG สำเร็จ', 'success');
+      } catch (error) {
+        showToast('เกิดข้อผิดพลาด: ' + error.message, 'error');
+      }
+    }
+
+    async function toggleStatus(id) {
+      const jig = jigItems.find(j => j.id === id);
+      if (!jig) return;
+      
+      let newStatus;
+      if (jig.status === 'available') {
+        newStatus = 'maintenance';
+      } else if (jig.status === 'maintenance') {
+        newStatus = 'available';
+      } else {
+        showToast('ไม่สามารถเปลี่ยนสถานะได้ (กำลังเบิกอยู่)', 'warning');
+        return;
+      }
+      
+      try {
+        await database.ref('jigs/' + id).update({
+          status: newStatus
+        });
+        showToast(`เปลี่ยนสถานะเป็น ${newStatus === 'available' ? 'พร้อมใช้งาน' : 'ซ่อมบำรุง'}`, 'success');
+      } catch (error) {
+        showToast('เกิดข้อผิดพลาด: ' + error.message, 'error');
+      }
+    }
+
+    async function confirmDelete() {
+      const id = document.getElementById('delete-jig-id').value;
+      
+      try {
+        await database.ref('jigs/' + id).remove();
+        showToast('ลบ JIG สำเร็จ', 'success');
+      } catch (error) {
+        showToast('เกิดข้อผิดพลาด: ' + error.message, 'error');
+      }
+      
+      closeDeleteModal();
+    }
+
+    // Excel Export Functions
+    function exportHomeToExcel() {
+      try {
+        let displayJigs = jigItems;
+        if (!isAdmin) {
+          displayJigs = jigItems.filter(j => j.assigned_to === currentUser);
+        }
+        
+        const data = displayJigs.map(jig => ({
+          'สถานะ': jig.status === 'available' ? 'พร้อมใช้งาน' : jig.status === 'assigned' ? 'เบิกออก' : 'ซ่อมบำรุง',
+          'Location': jig.location || '',
+          'จุดเก็บ': jig.storage_point || '',
+          'Tag Control': jig.tag_control || '',
+          'ลูกค้า': jig.customer || '',
+          'เบอร์งาน': jig.job_number || '',
+          'Control': jig.control || '',
+          'Remark': jig.remark || '',
+          'ผู้เบิก': jig.assigned_to || '',
+          'วันที่เบิก': jig.assigned_date ? formatDateTime(jig.assigned_date) : ''
+        }));
+        
+        exportToExcel(data, 'รายการ_JIG_ทั้งหมด');
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาดในการ Export: ' + err.message, 'error');
+      }
+    }
+
+    function exportPendingToExcel() {
+      try {
+        const pendingJigs = jigItems.filter(j => j.pending_approval === 'true');
+        
+        const data = pendingJigs.map(jig => ({
+          'Tag Control': jig.tag_control || '',
+          'ลูกค้า': jig.customer || '',
+          'ผู้ขอคืน': jig.return_requested_by || '',
+          'วันที่ขอคืน': formatDateTime(jig.return_requested_date),
+          'สถานะ': 'รออนุมัติ'
+        }));
+        
+        exportToExcel(data, 'รออนุมัติคืน_JIG');
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาดในการ Export: ' + err.message, 'error');
+      }
+    }
+
+    function exportSummaryToExcel() {
+      try {
+        const assignedJigs = jigItems.filter(j => j.status === 'assigned');
+        
+        const data = assignedJigs.map(jig => {
+          const isDue = jig.due_date && new Date(jig.due_date) < new Date();
+          return {
+            'ผู้เบิก': jig.assigned_to || '',
+            'Tag Control': jig.tag_control || '',
+            'ลูกค้า': jig.customer || '',
+            'เบอร์งาน': jig.job_number || '',
+            'วันที่เบิก': formatDateTime(jig.assigned_date),
+            'เวลาที่ใช้': formatElapsedTime(jig.assigned_date),
+            'กำหนดคืน': jig.due_date ? formatDateTime(jig.due_date) : 'ไม่ระบุ',
+            'สถานะ': isDue ? 'เกินกำหนด' : 'ปกติ'
+          };
+        });
+        
+        exportToExcel(data, 'สรุปการจ่าย_JIG');
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาดในการ Export: ' + err.message, 'error');
+      }
+    }
+
+    function exportHistoryToExcel() {
+      try {
+        let displayHistory = historyItems;
+        if (!isAdmin) {
+          displayHistory = historyItems.filter(h => h.history_user === currentUser);
+        }
+        
+        const data = displayHistory.map(h => {
+          const relatedJig = jigItems.find(j => j.id === h.history_jig_id);
+          const customer = h.history_customer || (relatedJig ? relatedJig.customer : '');
+          const jobNumber = h.history_job_number || (relatedJig ? relatedJig.job_number : '');
+          
+          return {
+            'การกระทำ': h.history_action === 'receive' ? 'รับ JIG' : h.history_action === 'return' ? 'คืน JIG' : h.history_action,
+            'Tag Control': h.tag_control || '',
+            'ลูกค้า': customer,
+            'เบอร์งาน': jobNumber,
+            'ผู้ดำเนินการ': h.history_user || '',
+            'วันที่รับ': h.history_assigned_date ? formatDateTime(h.history_assigned_date) : '',
+            'วันที่คืน': h.history_return_date ? formatDateTime(h.history_return_date) : '',
+            'หมายเหตุ': h.remark || ''
+          };
+        });
+        
+        exportToExcel(data, 'ประวัติการเบิก-คืน_JIG');
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาดในการ Export: ' + err.message, 'error');
+      }
+    }
+
+    function exportDueToExcel() {
+      try {
+        let dueJigs = jigItems.filter(j => j.status === 'assigned');
+        if (!isAdmin) {
+          dueJigs = dueJigs.filter(j => j.assigned_to === currentUser);
+        }
+        
+        const data = dueJigs.map(jig => {
+          const isDue = jig.due_date && new Date(jig.due_date) < new Date();
+          return {
+            'Tag Control': jig.tag_control || '',
+            'ลูกค้า': jig.customer || '',
+            'เบอร์งาน': jig.job_number || '',
+            'กำหนดคืน': jig.due_date ? formatDateTime(jig.due_date) : 'ไม่ระบุ',
+            'สถานะ': isDue ? 'เกินกำหนด' : 'ต้องคืน'
+          };
+        });
+        
+        exportToExcel(data, 'กำหนดส่งคืน_JIG');
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาดในการ Export: ' + err.message, 'error');
+      }
+    }
+
+    function exportManageToExcel() {
+      try {
+        const data = jigItems.map(jig => ({
+          'สถานะ': jig.status === 'available' ? 'พร้อมใช้งาน' : jig.status === 'assigned' ? 'เบิกออก' : 'ซ่อมบำรุง',
+          'Location': jig.location || '',
+          'จุดเก็บ': jig.storage_point || '',
+          'Tag Control': jig.tag_control || '',
+          'ลูกค้า': jig.customer || '',
+          'เบอร์งาน': jig.job_number || '',
+          'Control': jig.control || '',
+          'Remark': jig.remark || ''
+        }));
+        
+        exportToExcel(data, 'จัดการ_JIG_ทั้งหมด');
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาดในการ Export: ' + err.message, 'error');
+      }
+    }
+
+    function exportToExcel(data, filename) {
+      if (!data || data.length === 0) {
+        showToast('ไม่มีข้อมูลสำหรับ Export', 'warning');
+        return;
+      }
+      
+      try {
+        if (typeof XLSX === 'undefined') {
+          showToast('ไม่สามารถโหลด Excel library กรุณาลองใหม่อีกครั้ง', 'error');
+          return;
+        }
+        
+        const ws = XLSX.utils.json_to_sheet(data);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+        
+        const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        XLSX.writeFile(wb, `${filename}_${timestamp}.xlsx`);
+        
+        showToast('Export Excel สำเร็จ', 'success');
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาดในการ Export: ' + err.message, 'error');
+      }
+    }
+
+    // Utility functions
+    function formatDateTime(dateString) {
+      if (!dateString) return '-';
+      const date = new Date(dateString);
+      return date.toLocaleString('th-TH', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function formatElapsedTime(startDate) {
+      if (!startDate) return '-';
+      const start = new Date(startDate);
+      const now = new Date();
+      const diff = now - start;
+      
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      
+      if (days > 0) {
+        return `${days}วัน ${hours}ชม. ${minutes}นาที`;
+      } else if (hours > 0) {
+        return `${hours}ชม. ${minutes}นาที`;
+      } else {
+        return `${minutes}นาที`;
+      }
+    }
+
+    function startTimeCounters() {
+      Object.values(timeIntervals).forEach(clearInterval);
+      timeIntervals = {};
+      
+      document.querySelectorAll('.time-counter').forEach(el => {
+        const startDate = el.dataset.start;
+        if (startDate) {
+          el.textContent = formatElapsedTime(startDate);
+          const interval = setInterval(() => {
+            el.textContent = formatElapsedTime(startDate);
+          }, 60000);
+          timeIntervals[startDate] = interval;
+        }
+      });
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      
+      const bgColor = type === 'success' ? 'bg-green-500' : 
+                      type === 'error' ? 'bg-red-500' : 
+                      type === 'warning' ? 'bg-amber-500' : 'bg-blue-500';
+      
+      toast.className = `toast ${bgColor} text-white px-4 py-3 rounded-lg shadow-lg flex items-center space-x-2 max-w-sm`;
+      toast.innerHTML = `
+        <span class="flex-1">${message}</span>
+        <button onclick="this.parentElement.remove()" class="ml-2 hover:opacity-80 flex-shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      `;
+      
+      container.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.remove();
+      }, 5000);
+    }
+
+    // Initialize app
+    init();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9c6841a5914f130f',t:'MTc2OTg1MjUxOS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
